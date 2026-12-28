@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("REQUESTER") // REQUESTER, AGENT, TEAM_LEAD, ADMIN
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  requestedTickets    Ticket[]        @relation("RequesterTickets")
+  assignedTickets     Ticket[]        @relation("AssignedAgentTickets")
+  messages            Message[]
+  attachments         Attachment[]
+  assignmentsReceived Assignment[]    @relation("AssignedToUser")
+  assignmentsMade     Assignment[]    @relation("AssignedByUser")
+  statusChanges       StatusHistory[]
+  auditLogs           AuditLog[]
+
+  @@map("users")
+}
+
+model Category {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  tickets Ticket[]
+
+  @@map("categories")
+}
+
+model Ticket {
+  id              Int       @id @default(autoincrement())
+  referenceNumber String    @unique @map("reference_number")
+  subject         String
+  description     String
+  priority        String    @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status          String    @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, WAITING_FOR_REQUESTER, RESOLVED
+  categoryId      Int       @map("category_id")
+  requesterId     Int       @map("requester_id")
+  assignedAgentId Int?      @map("assigned_agent_id")
+  dueAt           DateTime  @map("due_at")
+  resolvedAt      DateTime? @map("resolved_at")
+  resolutionNote  String?   @map("resolution_note")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  category      Category        @relation(fields: [categoryId], references: [id])
+  requester     User            @relation("RequesterTickets", fields: [requesterId], references: [id])
+  assignedAgent User?           @relation("AssignedAgentTickets", fields: [assignedAgentId], references: [id])
+  messages      Message[]
+  attachments   Attachment[]
+  assignments   Assignment[]
+  statusHistory StatusHistory[]
+  auditLogs     AuditLog[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([categoryId])
+  @@index([requesterId])
+  @@index([assignedAgentId])
+  @@map("tickets")
+}
+
+model Message {
+  id        Int      @id @default(autoincrement())
+  ticketId  Int      @map("ticket_id")
+  authorId  Int      @map("author_id")
+  type      String   @default("COMMENT") // COMMENT, STATUS_UPDATE, RESOLUTION_NOTE, SYSTEM
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  ticket      Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author      User         @relation(fields: [authorId], references: [id])
+  attachments Attachment[]
+
+  @@index([ticketId])
+  @@map("messages")
+}
+
+model Attachment {
+  id           Int      @id @default(autoincrement())
+  ticketId     Int      @map("ticket_id")
+  messageId    Int?     @map("message_id")
+  uploadedById Int      @map("uploaded_by_id")
+  originalName String   @map("original_name")
+  storedName   String   @unique @map("stored_name")
+  mimeType     String   @map("mime_type")
+  sizeBytes    Int      @map("size_bytes")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message    Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  uploadedBy User     @relation(fields: [uploadedById], references: [id])
+
+  @@index([ticketId])
+  @@map("attachments")
+}
+
+model Assignment {
+  id              Int      @id @default(autoincrement())
+  ticketId        Int      @map("ticket_id")
+  assignedToId    Int      @map("assigned_to_id")
+  assignedById    Int      @map("assigned_by_id")
+  previousAgentId Int?     @map("previous_agent_id")
+  note            String?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  ticket     Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  assignedTo User   @relation("AssignedToUser", fields: [assignedToId], references: [id])
+  assignedBy User   @relation("AssignedByUser", fields: [assignedById], references: [id])
+
+  @@index([ticketId])
+  @@map("assignments")
+}
+
+model StatusHistory {
+  id          Int      @id @default(autoincrement())
+  ticketId    Int      @map("ticket_id")
+  changedById Int      @map("changed_by_id")
+  fromStatus  String?  @map("from_status")
+  toStatus    String   @map("to_status")
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  ticket    Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  changedBy User   @relation(fields: [changedById], references: [id])
+
+  @@index([ticketId])
+  @@map("status_history")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  ticketId   Int?     @map("ticket_id")
+  actorId    Int      @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  oldValue   String?  @map("old_value")
+  newValue   String?  @map("new_value")
+  details    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  ticket Ticket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actor  User    @relation(fields: [actorId], references: [id])
+
+  @@index([ticketId])
+  @@index([actorId])
+  @@index([action])
+  @@map("audit_log")
+}

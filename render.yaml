@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: helpdesk-pro
+    runtime: docker
+    plan: starter # Required for persistent disk storage (/data)
+    healthCheckPath: /api/health
+    disk:
+      name: helpdesk-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "4000"
+      - key: DATABASE_URL
+        value: file:/data/helpdesk.db
+      - key: UPLOADS_DIR
+        value: /data/uploads
+      - key: JWT_SECRET
+        generateValue: true
+      # Set to "true" ONLY for a public demo/showcase deployment
+      - key: SEED_DEMO_DATA
+        value: "false"
+      - key: SHOW_DEMO_ACCOUNTS
+        value: "false"
+      # Set your initial Admin credentials in Render Dashboard (not in git)
+      - key: ADMIN_NAME
+        value: Administrator
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional: set to your deployed URL, e.g. https://helpdesk-pro.onrender.com
+      - key: CLIENT_ORIGIN
+        sync: false
